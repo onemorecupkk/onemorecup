@@ -1,0 +1,375 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&display=swap");
+
+@font-face {
+  font-family: "Gorillaz 1";
+  src: url("/fonts/gorillaz_1.ttf") format("truetype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Bristol";
+  src: url("/fonts/bristol.otf") format("opentype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Alittlepot";
+  src: url("/fonts/alittlepot.ttf") format("truetype");
+  font-display: block;
+}
+
+/* Override Vite's starter page styles */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #6d150f;
+}
+
+html body #root {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.carousel {
+  --burgundy: #6d150f;
+  --burgundy-light: #7f2017;
+  --cream: #f8f0e0;
+
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 28px 0 64px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #842219 0%, var(--burgundy) 65%);
+  color: var(--cream);
+  text-align: center;
+}
+
+/* Makes empty space tappable on iPhones */
+.carousel.has-selection {
+  cursor: pointer;
+}
+
+/* Logo: upper-left corner */
+.carousel__header {
+  position: absolute;
+  top: 24px;
+  left: 28px;
+  line-height: 0;
+}
+
+.carousel__logo {
+  width: min(170px, 40vw);
+  height: auto;
+  max-height: 90px;
+  object-fit: contain;
+  object-position: left top;
+}
+
+/* Main title: pops in once, then floats */
+.carousel__title {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0 210px; /* keeps clear of the logo */
+  color: var(--cream);
+  font-family: "Gorillaz 1", Impact, sans-serif;
+  font-size: min(5vw, 4.5rem);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: normal;
+  animation:
+    title-pop 0.6s cubic-bezier(0.22, 1, 0.36, 1) both,
+    title-float 3.5s ease-in-out 0.6s infinite;
+}
+
+@keyframes title-pop {
+  from {
+    opacity: 0;
+    scale: 0.82;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes title-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+.carousel__stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 1000px;
+  height: clamp(440px, 65vh, 520px);
+}
+
+.carousel__item {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(105px, 20vw, 180px);
+  aspect-ratio: 3 / 4;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.carousel__item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  transition: filter 0.45s ease, opacity 0.45s ease, transform 0.3s ease;
+}
+
+/* Fade and blur everything except the chosen drink */
+.carousel.has-selection .carousel__item:not(.is-selected) img {
+  filter: blur(5px);
+  opacity: 0.4;
+}
+
+/* Selected drink floats and wiggles, once it has finished enlarging */
+.carousel__item.is-selected img {
+  animation:
+    drink-float 3.5s ease-in-out 0.8s infinite,
+    drink-wiggle 3.5s 0.8s infinite;
+}
+
+@keyframes drink-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@keyframes drink-wiggle {
+  0% {
+    rotate: 0deg;
+    animation-timing-function: ease-out;
+  }
+  25% {
+    rotate: 1.5deg;
+    animation-timing-function: ease-in-out;
+  }
+  75% {
+    rotate: -1.5deg;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@media (hover: hover) {
+  .carousel__item:not(.is-selected):hover img {
+    transform: scale(1.06);
+  }
+}
+
+.carousel__item:focus-visible {
+  outline: 2px dashed var(--cream);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+/* Information panel: right side on desktop */
+.carousel__panel {
+  position: absolute;
+  z-index: 4000;
+  top: 0;
+  bottom: 0;
+  left: 56%;
+  box-sizing: border-box;
+  width: 40%;
+  max-width: 370px;
+  height: fit-content;
+  margin: auto 0;
+  padding: 28px 24px;
+  border-radius: 28px;
+  background: var(--burgundy-light);
+  box-shadow:
+    0 0 18px rgba(255, 248, 236, 0.22),
+    0 0 45px rgba(255, 248, 236, 0.12);
+  cursor: auto;
+  animation: panel-from-right 0.45s ease both;
+}
+
+.carousel__name {
+  width: 100%;
+  margin: 0 0 12px;
+  color: var(--cream);
+  font-family: "Bristol", cursive;
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.carousel__name span {
+  display: inline-block;
+  padding: 0 6px; /* room for letters with long tails */
+}
+
+.carousel__description,
+.carousel__prices {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--cream);
+}
+
+.carousel__description {
+  margin: 0 0 16px;
+}
+
+.carousel__prices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.carousel__prices span {
+  white-space: nowrap;
+}
+
+/* Instruction text at the bottom of the page */
+.carousel__hint {
+  position: absolute;
+  bottom: 18px;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0 20px;
+  color: var(--cream);
+  font-family: "Alittlepot", cursive;
+  font-size: clamp(1.3rem, 4vw, 1.8rem);
+  line-height: 1.3;
+}
+
+.carousel.has-selection .carousel__hint {
+  visibility: hidden;
+}
+
+@keyframes panel-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes panel-from-below {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Narrower screens: title moves below the logo */
+@media (max-width: 900px) {
+  .carousel {
+    padding-top: 124px;
+  }
+
+  .carousel__title {
+    padding: 0 16px;
+    font-size: clamp(1.6rem, 7.5vw, 3.5rem);
+  }
+}
+
+/* Mobile: panel sits underneath the drink */
+@media (max-width: 700px) {
+  .carousel {
+    padding-top: 100px;
+  }
+
+  .carousel__header {
+    top: 18px;
+    left: 18px;
+  }
+
+  .carousel__logo {
+    width: min(130px, 34vw);
+    max-height: 66px;
+  }
+
+  .carousel__stage {
+    height: 600px;
+  }
+
+  .carousel__item {
+    width: clamp(96px, 28vw, 150px);
+  }
+
+  .carousel__panel {
+    top: 58%;
+    bottom: auto;
+    left: 20px;
+    right: 20px;
+    width: auto;
+    max-width: 380px;
+    margin: 0 auto;
+    padding: 18px 16px;
+    animation-name: panel-from-below;
+  }
+
+  .carousel__name {
+    margin-bottom: 10px;
+    font-size: 2rem;
+  }
+
+  .carousel__description,
+  .carousel__prices {
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carousel__title,
+  .carousel__panel,
+  .carousel__item.is-selected img {
+    animation: none;
+  }
+
+  .carousel__item img {
+    transition: none;
+  }
+}
