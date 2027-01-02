@@ -4,7 +4,9 @@ import "./DrinkCarousel.css";
 
 const STEP = 360 / drinks.length; // degrees between neighbouring drinks
 const SPEED = 6; // degrees per second (one full turn takes 60 seconds)
-const MAX_FLING = 180; // fastest spin after a swipe, degrees per second
+const MAX_FLING = 220; // fastest spin after a swipe, degrees per second
+const DRAG_BOOST = 1.2; // higher = the drinks turn further for each swipe
+const GLIDE = 550; // milliseconds: higher = a longer glide after letting go
 const DRAG_START = 8; // pixels a finger must move before it counts as a swipe
 const LOGO = `${import.meta.env.BASE_URL}images/omc-logo.png`;
 const NAME_FONT = '1em "Qadrian"';
@@ -106,7 +108,7 @@ export default function DrinkCarousel() {
       } else if (!isHeld && !isHovered && !reduceMotion.matches) {
         // After a swipe, ease from the swipe speed back to the normal speed
         velocityRef.current +=
-          (SPEED - velocityRef.current) * (1 - Math.exp(-elapsed / 500));
+          (SPEED - velocityRef.current) * (1 - Math.exp(-elapsed / GLIDE));
         rotationRef.current += (velocityRef.current * elapsed) / 1000;
       }
 
@@ -124,8 +126,13 @@ export default function DrinkCarousel() {
         ovalLengths = measureOval(flatness);
       }
       dragRadiusRef.current =
-        ((radiusX * ovalLengths[360]) / (2 * Math.PI)) *
+        ((radiusX * ovalLengths[360]) / 360) *
         (1 + (FRONT_SPACE * Math.PI) / 180);
+
+      // Measure once per frame (all drinks are the same size), which is
+      // much lighter on phones than measuring each one
+      const itemWidth = itemRefs.current[0].offsetWidth;
+      const itemHeight = itemRefs.current[0].offsetHeight;
 
       itemRefs.current.forEach((item, index) => {
         // Where the drink sits in the orbit
@@ -137,7 +144,7 @@ export default function DrinkCarousel() {
         const depth = Math.cos(angle); // 1 = front, -1 = back
         const orbitX = Math.sin(angle) * radiusX;
         // Lifted slightly, because the big front drink hangs lower
-        const orbitY = depth * radiusY - item.offsetHeight * 0.15;
+        const orbitY = depth * radiusY - itemHeight * 0.15;
         // Cubed, so drinks grow much faster as they reach the front
         const nearness = (depth + 1) / 2; // 0 = back, 1 = front
         const orbitScale = BACK_SCALE + (1 - BACK_SCALE) * nearness ** 3;
@@ -147,8 +154,8 @@ export default function DrinkCarousel() {
         const focusX = mobile.matches ? 0 : -width * 0.17;
         const focusY = mobile.matches ? -height * 0.21 : 0;
         const focusScale = Math.min(
-          (height * (mobile.matches ? 0.53 : 0.92)) / item.offsetHeight,
-          (width * (mobile.matches ? 0.66 : 0.43)) / item.offsetWidth
+          (height * (mobile.matches ? 0.53 : 0.92)) / itemHeight,
+          (width * (mobile.matches ? 0.66 : 0.43)) / itemWidth
         );
 
         // Blend smoothly between the two positions
@@ -162,6 +169,9 @@ export default function DrinkCarousel() {
         const scale = orbitScale + (focusScale - orbitScale) * focus;
 
         item.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})`;
+        // Lets the phone move drinks smoothly, but keeps the chosen one sharp
+        const hint = isSelected ? "auto" : "transform";
+        if (item.style.willChange !== hint) item.style.willChange = hint;
         item.style.zIndex = Math.round(
           (depth + 1) * 100 + focus * 1000 + (isSelected ? 2000 : 0)
         );
@@ -315,8 +325,6 @@ export default function DrinkCarousel() {
       if (dx < DRAG_START || dx < dy) return;
 
       drag.active = true;
-      drag.lastX = event.clientX;
-      drag.lastTime = event.timeStamp;
       // A finger is already tracked by the browser. Only a mouse needs this
       if (event.pointerType === "mouse") {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -324,12 +332,13 @@ export default function DrinkCarousel() {
       closePopup();
       targetRef.current = null;
       setIsDragging(true);
-      return;
+      // Carry straight on, so the first movement of a quick flick counts
     }
 
     // Turn the orbit so the front drink follows the finger
+    const moved = event.clientX - drag.lastX;
     const turn =
-      ((event.clientX - drag.lastX) / dragRadiusRef.current) * (180 / Math.PI);
+      (moved / dragRadiusRef.current) * (180 / Math.PI) * DRAG_BOOST;
     const time = Math.max(event.timeStamp - drag.lastTime, 8);
 
     rotationRef.current += turn;
