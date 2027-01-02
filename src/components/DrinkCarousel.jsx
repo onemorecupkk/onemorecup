@@ -9,6 +9,33 @@ const DRAG_START = 8; // pixels a finger must move before it counts as a swipe
 const LOGO = `${import.meta.env.BASE_URL}images/omc-logo.png`;
 const NAME_FONT = '1em "Qadrian"';
 
+// An oval is not a circle: equal angles would bunch the drinks at the sides.
+// This measures along the oval so that they are spaced evenly instead.
+// "flatness" is the oval's height divided by its width.
+function measureOval(flatness) {
+  const lengths = [0]; // distance travelled after each degree
+
+  for (let degree = 1; degree <= 360; degree++) {
+    const angle = ((degree - 0.5) * Math.PI) / 180;
+    const piece = Math.hypot(Math.cos(angle), flatness * Math.sin(angle));
+    lengths.push(lengths[degree - 1] + piece);
+  }
+
+  return lengths;
+}
+
+// Turns an evenly spaced position (0 to 360) into an angle on the oval
+function angleOnOval(position, lengths) {
+  const wrapped = ((position % 360) + 360) % 360;
+  const distance = (wrapped / 360) * lengths[360];
+  let degree = 1;
+  while (degree < 360 && lengths[degree] < distance) degree++;
+
+  const part =
+    (distance - lengths[degree - 1]) / (lengths[degree] - lengths[degree - 1]);
+  return ((degree - 1 + part) * Math.PI) / 180;
+}
+
 export default function DrinkCarousel() {
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -27,6 +54,7 @@ export default function DrinkCarousel() {
   const hoverLockRef = useRef(null); // stops hover pausing right after a drag
   const nameRef = useRef(null); // drink name in the popup
   const titleRef = useRef(null);
+  const dragRadiusRef = useRef(0); // makes the front drink follow the finger
 
   // On phones, size the title to fill 90% of the screen width
   useLayoutEffect(() => {
@@ -57,6 +85,8 @@ export default function DrinkCarousel() {
     const mobile = window.matchMedia("(max-width: 700px)");
     let lastTime = performance.now();
     let frameId;
+    let flatness = null;
+    let ovalLengths = null;
 
     // Download the drink name font early, ready for the first tap
     document.fonts.load(NAME_FONT).catch(() => {});
@@ -80,15 +110,25 @@ export default function DrinkCarousel() {
 
       const { offsetWidth: width, offsetHeight: height } = stageRef.current;
 
-      // Size of the elliptical orbit
-      const radiusX = width * 0.38;
+      // Size of the oval: wide and flat
+      const radiusX = width * (mobile.matches ? 0.41 : 0.4);
       const radiusY = mobile.matches
-        ? Math.min(width * 0.31, height * 0.29)
-        : height * 0.24;
+        ? Math.min(width * 0.16, height * 0.18)
+        : height * 0.2;
+
+      // Only measure the oval again if its shape has changed
+      if (radiusY / radiusX !== flatness) {
+        flatness = radiusY / radiusX;
+        ovalLengths = measureOval(flatness);
+      }
+      dragRadiusRef.current = (radiusX * ovalLengths[360]) / (2 * Math.PI);
 
       itemRefs.current.forEach((item, index) => {
         // Where the drink sits in the orbit
-        const angle = ((index * STEP + rotationRef.current) * Math.PI) / 180;
+        const angle = angleOnOval(
+          index * STEP + rotationRef.current,
+          ovalLengths
+        );
         const depth = Math.cos(angle); // 1 = front, -1 = back
         const orbitX = Math.sin(angle) * radiusX;
         const orbitY = depth * radiusY;
@@ -272,8 +312,8 @@ export default function DrinkCarousel() {
     }
 
     // Turn the orbit so the front drink follows the finger
-    const radiusX = event.currentTarget.offsetWidth * 0.38;
-    const turn = ((event.clientX - drag.lastX) / radiusX) * (180 / Math.PI);
+    const turn =
+      ((event.clientX - drag.lastX) / dragRadiusRef.current) * (180 / Math.PI);
     const time = Math.max(event.timeStamp - drag.lastTime, 8);
 
     rotationRef.current += turn;
