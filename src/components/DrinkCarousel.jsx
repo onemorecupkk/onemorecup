@@ -8,6 +8,8 @@ const MAX_FLING = 180; // fastest spin after a swipe, degrees per second
 const DRAG_START = 8; // pixels a finger must move before it counts as a swipe
 const LOGO = `${import.meta.env.BASE_URL}images/omc-logo.png`;
 const NAME_FONT = '1em "Qadrian"';
+const BACK_SCALE = 0.4; // size of the back drink compared with the front one
+const FRONT_SPACE = 12; // degrees of extra breathing room around the front
 
 // An oval is not a circle: equal angles would bunch the drinks at the sides.
 // This measures along the oval so that they are spaced evenly instead.
@@ -121,18 +123,24 @@ export default function DrinkCarousel() {
         flatness = radiusY / radiusX;
         ovalLengths = measureOval(flatness);
       }
-      dragRadiusRef.current = (radiusX * ovalLengths[360]) / (2 * Math.PI);
+      dragRadiusRef.current =
+        ((radiusX * ovalLengths[360]) / (2 * Math.PI)) *
+        (1 + (FRONT_SPACE * Math.PI) / 180);
 
       itemRefs.current.forEach((item, index) => {
         // Where the drink sits in the orbit
-        const angle = angleOnOval(
-          index * STEP + rotationRef.current,
-          ovalLengths
-        );
+        const position = index * STEP + rotationRef.current;
+        // Nudge neighbours away from the front drink so it has room
+        const spaced =
+          position + FRONT_SPACE * Math.sin((position * Math.PI) / 180);
+        const angle = angleOnOval(spaced, ovalLengths);
         const depth = Math.cos(angle); // 1 = front, -1 = back
         const orbitX = Math.sin(angle) * radiusX;
-        const orbitY = depth * radiusY;
-        const orbitScale = 0.5 + ((depth + 1) / 2) * 0.5;
+        // Lifted slightly, because the big front drink hangs lower
+        const orbitY = depth * radiusY - item.offsetHeight * 0.15;
+        // Cubed, so drinks grow much faster as they reach the front
+        const nearness = (depth + 1) / 2; // 0 = back, 1 = front
+        const orbitScale = BACK_SCALE + (1 - BACK_SCALE) * nearness ** 3;
 
         // Where it goes when selected: left of the panel on desktop,
         // above the panel on mobile
@@ -289,8 +297,13 @@ export default function DrinkCarousel() {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
 
-    // The mouse button was let go outside the carousel
-    if (!drag.active && event.buttons === 0) {
+    // The mouse button was let go outside the carousel. Check the mouse only:
+    // some phone browsers report no "buttons" while a finger is moving
+    if (
+      !drag.active &&
+      event.pointerType === "mouse" &&
+      event.buttons === 0
+    ) {
       dragRef.current = null;
       return;
     }
@@ -304,7 +317,10 @@ export default function DrinkCarousel() {
       drag.active = true;
       drag.lastX = event.clientX;
       drag.lastTime = event.timeStamp;
-      event.currentTarget.setPointerCapture(event.pointerId);
+      // A finger is already tracked by the browser. Only a mouse needs this
+      if (event.pointerType === "mouse") {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
       closePopup();
       targetRef.current = null;
       setIsDragging(true);
