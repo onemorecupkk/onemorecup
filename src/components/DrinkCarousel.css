@@ -6,9 +6,12 @@
   font-display: block;
 }
 
+/* Filename must match exactly, including the capital Q */
 @font-face {
-  font-family: "Bristol";
-  src: url("/fonts/bristol.otf") format("opentype");
+  font-family: "Qadrian";
+  src: url("/fonts/Qadrian.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
   font-display: block;
 }
 
@@ -48,7 +51,7 @@ html body #root {
   width: 100%;
   min-height: 100vh;
   min-height: 100svh;
-  padding: 28px 0 64px;
+  padding: 28px 0 128px;
   overflow: hidden;
   background: radial-gradient(circle at 50% 45%, #842219 0%, var(--burgundy) 65%);
   color: var(--cream);
@@ -114,12 +117,26 @@ html body #root {
   }
 }
 
+.carousel__title span {
+  display: inline-block;
+}
+
+/* The orbit area, which you can also swipe or drag */
 .carousel__stage {
   position: relative;
   isolation: isolate;
   width: 100%;
   max-width: 1000px;
   height: clamp(440px, 65vh, 520px);
+  cursor: grab;
+  touch-action: pan-y; /* up and down still scrolls the page */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.carousel.is-dragging .carousel__stage,
+.carousel.is-dragging .carousel__item {
+  cursor: grabbing;
 }
 
 .carousel__item {
@@ -133,6 +150,7 @@ html body #root {
   border: 0;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -141,6 +159,9 @@ html body #root {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
   transition: filter 0.45s ease, opacity 0.45s ease, transform 0.3s ease;
 }
@@ -224,9 +245,10 @@ html body #root {
   width: 100%;
   margin: 0 0 12px;
   color: var(--cream);
-  font-family: "Bristol", cursive;
+  font-family: "Qadrian", cursive;
   font-size: clamp(2rem, 4vw, 2.8rem);
   font-weight: 400;
+  font-synthesis: none; /* stops the browser faking a bold */
   line-height: 1.3;
   letter-spacing: normal;
   white-space: nowrap;
@@ -262,19 +284,19 @@ html body #root {
   white-space: nowrap;
 }
 
-/* Instruction text at the bottom of the page */
+/* Instruction text at the bottom */
 .carousel__hint {
   position: absolute;
-  bottom: 18px;
+  bottom: 40px;
   left: 0;
-  box-sizing: border-box;
   width: 100%;
   margin: 0;
-  padding: 0 20px;
   color: var(--cream);
   font-family: "Alittlepot", cursive;
-  font-size: clamp(1.3rem, 4vw, 1.8rem);
+  font-size: clamp(1.5rem, 3vw, 2rem);
   line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .carousel.has-selection .carousel__hint {
@@ -315,10 +337,12 @@ html body #root {
   }
 }
 
-/* Mobile: panel sits underneath the drink */
+/* Mobile: bigger title, panel underneath the drink */
 @media (max-width: 700px) {
   .carousel {
-    padding-top: 100px;
+    justify-content: flex-start;
+    padding: clamp(112px, 17svh, 150px) 0
+      max(20px, env(safe-area-inset-bottom));
   }
 
   .carousel__header {
@@ -331,12 +355,22 @@ html body #root {
     max-height: 66px;
   }
 
+  .carousel__title {
+    padding: 0;
+    font-size: 10vw; /* the code then adjusts this to fit */
+    white-space: nowrap;
+  }
+
+  /* Grows and shrinks with the height of the phone */
   .carousel__stage {
-    height: 600px;
+    flex: 1 0 auto;
+    height: auto;
+    min-height: 380px;
+    max-height: 600px;
   }
 
   .carousel__item {
-    width: clamp(96px, 28vw, 150px);
+    width: clamp(76px, 22vw, 130px);
   }
 
   .carousel__panel {
@@ -359,6 +393,14 @@ html body #root {
   .carousel__description,
   .carousel__prices {
     font-size: 0.8rem;
+  }
+
+  .carousel__hint {
+    position: static;
+    margin-top: auto; /* pushes the hint to the bottom */
+    padding-top: 12px;
+    padding-bottom: 24px; /* lifts it a little */
+    font-size: clamp(1.6rem, 7.4vw, 2.2rem);
   }
 }
 

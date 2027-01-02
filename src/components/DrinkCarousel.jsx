@@ -1,23 +1,56 @@
-
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { drinks } from "../data/drinks";
 import "./DrinkCarousel.css";
 
-const STEP = 360 / drinks.length;
-const SPEED = 6;
+const STEP = 360 / drinks.length; // degrees between neighbouring drinks
+const SPEED = 6; // degrees per second (one full turn takes 60 seconds)
+const MAX_FLING = 180; // fastest spin after a swipe, degrees per second
+const DRAG_START = 8; // pixels a finger must move before it counts as a swipe
 const LOGO = `${import.meta.env.BASE_URL}images/omc-logo.png`;
+const NAME_FONT = '1em "Qadrian"';
 
 export default function DrinkCarousel() {
   const [selectedIndex, setSelectedIndex] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
 
+  // Refs hold values that change during animation without re-rendering
   const stageRef = useRef(null);
   const itemRefs = useRef([]);
   const rotationRef = useRef(0);
-  const targetRef = useRef(null);
+  const targetRef = useRef(null); // angle to turn to after a click
   const selectedRef = useRef(null);
-  const focusRef = useRef(drinks.map(() => 0));
+  const focusRef = useRef(drinks.map(() => 0)); // 0 = in orbit, 1 = enlarged
+  const velocityRef = useRef(SPEED); // current spin speed
   const hoveredRef = useRef(false);
-  const nameRef = useRef(null);
+  const dragRef = useRef(null); // details of the current swipe or drag
+  const ignoreClickRef = useRef(false); // true just after a swipe
+  const hoverLockRef = useRef(null); // stops hover pausing right after a drag
+  const nameRef = useRef(null); // drink name in the popup
+  const titleRef = useRef(null);
+
+  // On phones, size the title to fill 90% of the screen width
+  useLayoutEffect(() => {
+    const mobile = window.matchMedia("(max-width: 700px)");
+
+    const fitTitle = () => {
+      const heading = titleRef.current;
+      if (!heading) return;
+
+      heading.style.fontSize = ""; // start from the size set in CSS
+      if (!mobile.matches) return;
+
+      const size = parseFloat(getComputedStyle(heading).fontSize);
+      const needed = heading.firstElementChild.offsetWidth;
+      const fitted = (size * heading.clientWidth * 0.9) / needed;
+      heading.style.fontSize = `${Math.min(fitted, 96)}px`;
+    };
+
+    fitTitle();
+    // Measure again once the Gorillaz font has loaded
+    document.fonts.load('1em "Gorillaz 1"').then(fitTitle, fitTitle);
+    window.addEventListener("resize", fitTitle);
+    return () => window.removeEventListener("resize", fitTitle);
+  }, []);
 
   useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,29 +58,44 @@ export default function DrinkCarousel() {
     let lastTime = performance.now();
     let frameId;
 
+    // Download the drink name font early, ready for the first tap
+    document.fonts.load(NAME_FONT).catch(() => {});
+
     const animate = (now) => {
-      const elapsed = Math.min(now - lastTime, 50);
+      const elapsed = Math.max(0, Math.min(now - lastTime, 50));
       lastTime = now;
       const ease = reduceMotion.matches ? 1 : 1 - Math.exp(-elapsed / 180);
+      const isHeld = dragRef.current?.active;
+      const isHovered = hoveredRef.current && !hoverLockRef.current;
 
       if (targetRef.current !== null) {
         rotationRef.current +=
           (targetRef.current - rotationRef.current) * ease;
-      } else if (!hoveredRef.current && !reduceMotion.matches) {
-        rotationRef.current += (SPEED * elapsed) / 1000;
+      } else if (!isHeld && !isHovered && !reduceMotion.matches) {
+        // After a swipe, ease from the swipe speed back to the normal speed
+        velocityRef.current +=
+          (SPEED - velocityRef.current) * (1 - Math.exp(-elapsed / 500));
+        rotationRef.current += (velocityRef.current * elapsed) / 1000;
       }
 
       const { offsetWidth: width, offsetHeight: height } = stageRef.current;
 
+      // Size of the elliptical orbit
+      const radiusX = width * 0.38;
+      const radiusY = mobile.matches
+        ? Math.min(width * 0.31, height * 0.29)
+        : height * 0.24;
+
       itemRefs.current.forEach((item, index) => {
-        if (!item) return;
-
+        // Where the drink sits in the orbit
         const angle = ((index * STEP + rotationRef.current) * Math.PI) / 180;
-        const depth = Math.cos(angle);
-        const orbitX = Math.sin(angle) * width * 0.39;
-        const orbitY = depth * height * 0.2;
-        const orbitScale = 0.45 + ((depth + 1) / 2) * 0.55;
+        const depth = Math.cos(angle); // 1 = front, -1 = back
+        const orbitX = Math.sin(angle) * radiusX;
+        const orbitY = depth * radiusY;
+        const orbitScale = 0.5 + ((depth + 1) / 2) * 0.5;
 
+        // Where it goes when selected: left of the panel on desktop,
+        // above the panel on mobile
         const focusX = mobile.matches ? 0 : -width * 0.17;
         const focusY = mobile.matches ? -height * 0.21 : 0;
         const focusScale = Math.min(
@@ -55,9 +103,9 @@ export default function DrinkCarousel() {
           (width * (mobile.matches ? 0.66 : 0.43)) / item.offsetWidth
         );
 
+        // Blend smoothly between the two positions
         const isSelected = index === selectedRef.current;
         const goal = isSelected ? 1 : 0;
-
         focusRef.current[index] += (goal - focusRef.current[index]) * ease;
         const focus = focusRef.current[index];
 
@@ -78,16 +126,16 @@ export default function DrinkCarousel() {
     return () => cancelAnimationFrame(frameId);
   }, []);
 
-  // Keep the popup drink name on one line
+  // Keep the popup's drink name on one line by shrinking it if needed
   useLayoutEffect(() => {
     if (selectedIndex === null) return;
+    let cancelled = false;
 
     const fitName = () => {
       const heading = nameRef.current;
-      if (!heading || !heading.firstElementChild) return;
+      if (cancelled || !heading) return;
 
-      heading.style.fontSize = "";
-
+      heading.style.fontSize = ""; // start from the size set in CSS
       const available = heading.clientWidth;
       const needed = heading.firstElementChild.offsetWidth;
 
@@ -98,20 +146,18 @@ export default function DrinkCarousel() {
     };
 
     fitName();
-    document.fonts.load('1em "Bristol"').then(fitName, fitName);
-
+    // Measure again once the drink name font has loaded
+    document.fonts.load(NAME_FONT).then(fitName, fitName);
     window.addEventListener("resize", fitName);
-    return () => window.removeEventListener("resize", fitName);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", fitName);
+    };
   }, [selectedIndex]);
 
-  // Ease a floating drink back to upright
+  // Ease a floating drink back to upright, so it doesn't jump
   const settleDrink = (index) => {
-    const item = itemRefs.current[index];
-    if (!item) return;
-
-    const image = item.firstElementChild;
-    if (!image) return;
-
+    const image = itemRefs.current[index].firstElementChild;
     const { translate, rotate } = getComputedStyle(image);
 
     image.animate(
@@ -125,40 +171,41 @@ export default function DrinkCarousel() {
 
   const selectDrink = (index) => {
     const previous = selectedRef.current;
+    if (previous !== null && previous !== index) settleDrink(previous);
 
-    if (previous !== null && previous !== index) {
-      settleDrink(previous);
-    }
-
+    // Find the shortest way round to bring this drink to the front
     const current = rotationRef.current;
     const difference =
       ((((-index * STEP - current) % 360) + 540) % 360) - 180;
 
     targetRef.current = current + difference;
+    velocityRef.current = 0;
     selectedRef.current = index;
     setSelectedIndex(index);
   };
 
-  // Close when clicking empty space or pressing Escape
+  const closePopup = () => {
+    if (selectedRef.current === null) return;
+
+    settleDrink(selectedRef.current);
+    targetRef.current = null;
+    selectedRef.current = null;
+    hoveredRef.current = false;
+    setSelectedIndex(null);
+  };
+
+  // Close when clicking or tapping empty space, or pressing Escape
   useEffect(() => {
     if (selectedIndex === null) return;
 
-    const close = () => {
-      settleDrink(selectedIndex);
-      targetRef.current = null;
-      selectedRef.current = null;
-      hoveredRef.current = false;
-      setSelectedIndex(null);
-    };
-
     const handleClick = (event) => {
       if (!event.target.closest(".carousel__item, .carousel__panel")) {
-        close();
+        closePopup();
       }
     };
 
     const handleKey = (event) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") closePopup();
     };
 
     document.addEventListener("click", handleClick);
@@ -170,25 +217,130 @@ export default function DrinkCarousel() {
     };
   }, [selectedIndex]);
 
-  // Only a real mouse pauses the spinning
-  const handlePointer = (event, isHovering) => {
-    if (event.pointerType === "mouse") {
-      hoveredRef.current = isHovering;
-    }
+  /* ---------- Swipe and drag ---------- */
+
+  const startDrag = (event) => {
+    ignoreClickRef.current = false;
+    if (!event.isPrimary || event.button !== 0) return;
+    if (event.target.closest(".carousel__panel")) return;
+
+    dragRef.current = {
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastTime: event.timeStamp,
+      speed: 0,
+      active: false,
+    };
   };
 
-  const selected =
-    selectedIndex === null ? null : drinks[selectedIndex];
+  const moveDrag = (event) => {
+    // A real mouse movement after a drag turns hover pausing back on
+    const lock = hoverLockRef.current;
+    if (
+      lock &&
+      event.buttons === 0 &&
+      Math.hypot(event.clientX - lock.x, event.clientY - lock.y) > 6
+    ) {
+      hoverLockRef.current = null;
+    }
+
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+
+    // The mouse button was let go outside the carousel
+    if (!drag.active && event.buttons === 0) {
+      dragRef.current = null;
+      return;
+    }
+
+    if (!drag.active) {
+      const dx = Math.abs(event.clientX - drag.startX);
+      const dy = Math.abs(event.clientY - drag.startY);
+      // Only sideways movement is a swipe. Up and down still scrolls the page
+      if (dx < DRAG_START || dx < dy) return;
+
+      drag.active = true;
+      drag.lastX = event.clientX;
+      drag.lastTime = event.timeStamp;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      closePopup();
+      targetRef.current = null;
+      setIsDragging(true);
+      return;
+    }
+
+    // Turn the orbit so the front drink follows the finger
+    const radiusX = event.currentTarget.offsetWidth * 0.38;
+    const turn = ((event.clientX - drag.lastX) / radiusX) * (180 / Math.PI);
+    const time = Math.max(event.timeStamp - drag.lastTime, 8);
+
+    rotationRef.current += turn;
+    drag.speed = drag.speed * 0.4 + ((turn * 1000) / time) * 0.6;
+    drag.lastX = event.clientX;
+    drag.lastTime = event.timeStamp;
+  };
+
+  const endDrag = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    dragRef.current = null;
+    if (!drag.active) return; // it was a normal tap or click
+
+    // No fling if the finger stopped before letting go
+    const paused = event.timeStamp - drag.lastTime > 100;
+    velocityRef.current = paused
+      ? 0
+      : Math.max(-MAX_FLING, Math.min(MAX_FLING, drag.speed));
+
+    ignoreClickRef.current = true;
+    hoveredRef.current = false;
+    if (event.pointerType === "mouse") {
+      hoverLockRef.current = { x: event.clientX, y: event.clientY };
+    }
+    setIsDragging(false);
+  };
+
+  // Stops a swipe from also selecting a drink or closing the popup
+  const blockClickAfterDrag = (event) => {
+    if (ignoreClickRef.current && event.detail !== 0) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    ignoreClickRef.current = false;
+  };
+
+  // Only a real mouse pauses the spin, not a finger on a phone
+  const handlePointer = (event, isHovering) => {
+    if (event.pointerType === "mouse") hoveredRef.current = isHovering;
+  };
+
+  const selected = selectedIndex === null ? null : drinks[selectedIndex];
 
   return (
-    <section className={`carousel ${selected ? "has-selection" : ""}`}>
+    <section
+      className={`carousel ${selected ? "has-selection" : ""} ${
+        isDragging ? "is-dragging" : ""
+      }`}
+    >
       <div className="carousel__header">
         <img className="carousel__logo" src={LOGO} alt="One More Cup" />
       </div>
 
-      <h1 className="carousel__title">CHOOSE YOUR CUP</h1>
+      <h1 className="carousel__title" ref={titleRef}>
+        <span>CHOOSE YOUR CUP</span>
+      </h1>
 
-      <div className="carousel__stage" ref={stageRef}>
+      <div
+        className="carousel__stage"
+        ref={stageRef}
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={blockClickAfterDrag}
+      >
         {drinks.map((drink, index) => (
           <button
             key={drink.id}
@@ -202,7 +354,7 @@ export default function DrinkCarousel() {
             onClick={() => selectDrink(index)}
             onPointerEnter={(event) => handlePointer(event, true)}
             onPointerLeave={(event) => handlePointer(event, false)}
-            aria-label={drink.name}
+            aria-label={drink.name.toLowerCase()}
             aria-pressed={index === selectedIndex}
           >
             <img src={drink.image} alt="" draggable="false" />
@@ -212,18 +364,15 @@ export default function DrinkCarousel() {
         {selected && (
           <div key={selected.id} className="carousel__panel" aria-live="polite">
             <h2 className="carousel__name" ref={nameRef}>
-              <span>{selected.name}</span>
+              <span>{selected.name.toLowerCase()}</span>
             </h2>
-
             <p className="carousel__description">
               {selected.description.toLowerCase()}
             </p>
-
             <p className="carousel__prices">
               {selected.price.hot !== null && (
                 <span>hot rm{selected.price.hot}</span>
               )}
-
               {selected.price.cold !== null && (
                 <span>cold rm{selected.price.cold}</span>
               )}
